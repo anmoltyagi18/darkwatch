@@ -1,0 +1,23 @@
+# Python
+__pycache__/
+*.py[cod]
+*.pyo
+.venv/
+venv/
+
+# Environment and local configuration
+.env
+.env.*
+
+# Runtime data
+*.db
+darkwatch.db
+*.sqlite
+*.sqlite3
+*.db-journal
+
+# Editor and OS files
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db

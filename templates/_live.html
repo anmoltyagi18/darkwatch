@@ -1,0 +1,12 @@
+<h2 style="margin-top:0">Sites linked from <code>{{ job.seed_url }}</code></h2>
+<div class="bar"><span class="{{ job.status }}">{{ job.status }}</span>
+  <span class="muted">{{ total }} sites · {{ job.pages }} pages crawled{% if total > 300 %} · newest 300 shown{% endif %}</span>
+  <a class="btn ghost small" href="/jobs/{{ job.id }}/sites.csv">Download all (CSV)</a>
+  {% if job.status in ("queued", "running") %}<button class="small bad" hx-post="/jobs/{{ job.id }}/stop" hx-swap="none">Stop</button>{% endif %}</div>
+{% if rows %}<div class="box scroll"><table>
+  <tr><th>Site</th><th>Hops</th><th>Status</th><th>Pages</th><th>Flags</th></tr>
+  {% for x, path in rows %}<tr>
+    <td><strong>{{ x.title or "(no title yet)" }}</strong><br><code>{{ x.url }}</code><div class="chain">Chain: {{ path }}</div></td>
+    <td>{{ x.hops }}</td><td class="{{ x.status }}">{{ x.status }}</td><td>{{ x.pages }}</td><td>{{ x.flags }}</td>
+  </tr>{% endfor %}
+</table></div>{% else %}<div class="box empty">Starting…</div>{% endif %}

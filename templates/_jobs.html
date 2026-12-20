@@ -1,0 +1,11 @@
+{% if jobs %}<div class="box scroll"><table>
+  <tr><th>Seed</th><th>Status</th><th>Sites</th><th>Pages</th><th>Flags</th><th></th></tr>
+  {% for j in jobs %}<tr>
+    <td><code>{{ j.seed_url }}</code><div class="muted">{{ j.created.strftime("%b %d, %H:%M") }}{% if j.use_tor %} · Tor{% endif %}</div>
+      {% if j.error %}<div class="muted unreachable">{{ j.error }}</div>{% endif %}</td>
+    <td class="{{ j.status }}">{{ j.status }}</td><td>{{ j.sites }}</td>
+    <td>{{ j.pages }}{% if j.max_pages %} / {{ j.max_pages }}{% endif %}</td><td>{{ j.flags }}</td>
+    <td><a href="/jobs/{{ j.id }}">Open</a>
+      {% if j.status in ("queued", "running") %}<button class="small bad" hx-post="/jobs/{{ j.id }}/stop" hx-target="#jobs" hx-swap="innerHTML">Stop</button>{% endif %}</td>
+  </tr>{% endfor %}
+</table></div>{% else %}<div class="box"><p class="empty">No crawls yet.</p></div>{% endif %}

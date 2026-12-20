@@ -1,0 +1,11 @@
+<div class="box card">
+  <span class="tag">{{ f.category.replace("_", " ") }}</span> <span class="{{ f.review }}">{{ f.review }}</span>
+  <p><code>{{ f.url }}</code></p>
+  <div class="muted">Matched: {{ f.terms }}</div>
+  <p class="muted">“…{{ f.snippet }}…”</p>
+  <form class="row" hx-post="/flags/{{ f.id }}/review" hx-target="closest .card" hx-swap="outerHTML">
+    <input name="note" value="{{ f.note }}" placeholder="Reviewer note (optional)">
+    <button name="status" value="confirmed" class="small">Confirm</button>
+    <button name="status" value="dismissed" class="small bad">Dismiss</button>
+  </form>
+</div>

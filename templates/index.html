@@ -1,0 +1,16 @@
+{% extends "base.html" %}
+{% block content %}
+<form class="start" hx-post="/jobs" hx-target="#jobs" hx-swap="innerHTML">
+  <label class="wide">Seed URL (first site to start from) <input name="seed_url" placeholder="http://example.onion" required></label>
+  <label>Pages per site <input name="per_site" type="number" min="0" value="10"></label>
+  <label>Max pages total <input name="max_pages" type="number" min="0" value="0"></label>
+  <label>Max depth <input name="max_depth" type="number" min="0" value="0"></label>
+  <label>Delay (s) <input name="delay" type="number" min="1" step="0.5" value="2"></label>
+  <label class="check wide"><input type="checkbox" name="use_tor" value="1" checked> Route through Tor (always on for .onion)</label>
+  <label class="check wide"><input type="checkbox" name="authorized" value="1" required> I confirm I am authorized to run this crawl for lawful research or reporting.</label>
+  <button type="submit">Start</button>
+  <p class="muted wide">Follows links from site to site and lists every site found, harmful or not. 0 means no limit, so use Stop to end a crawl. Needs Tor on port 9050. Use an isolated virtual machine.</p>
+</form>
+<h2>Crawls</h2>
+<div id="jobs" hx-get="/jobs/table" hx-trigger="every 3s" hx-swap="innerHTML">{% include "_jobs.html" %}</div>
+{% endblock %}

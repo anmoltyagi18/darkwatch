@@ -1,0 +1,18 @@
+{% extends "base.html" %}
+{% block content %}
+<p><a href="/">Back to crawls</a></p>
+<div class="bar">
+  <a class="btn {% if tab != 'sites' %}ghost{% endif %}" href="?tab=sites">Sites &amp; chain ({{ job.sites }})</a>
+  <a class="btn {% if tab != 'flags' %}ghost{% endif %}" href="?tab=flags">Flags ({{ job.flags }})</a>
+</div>
+{% if tab == "sites" %}
+<div hx-get="/jobs/{{ job.id }}/live" hx-trigger="every 3s" hx-swap="innerHTML">{% include "_live.html" %}</div>
+{% else %}
+<p class="muted">Flags are automatic leads and can be wrong. Confirm only what a person has judged to be a real match. This tab does not auto-refresh.</p>
+<div class="bar">
+  {% for x in ["pending", "confirmed", "dismissed"] %}<a class="btn {% if x != st %}ghost{% endif %}" href="?tab=flags&st={{ x }}">{{ x }} ({{ counts.get(x, 0) }})</a>{% endfor %}
+  <a class="btn ghost" href="/report.csv?job_id={{ job.id }}">Download report (confirmed)</a>
+</div>
+{% for f in flag_rows %}{% include "_flag.html" %}{% else %}<div class="box empty">Nothing here.</div>{% endfor %}
+{% endif %}
+{% endblock %}
