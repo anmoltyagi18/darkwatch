@@ -2,7 +2,7 @@
 
 <div align="center">
 
-[![Python](https://img.shields.io/badge/Python-3.13+-3776AB?logo=python&logoColor=white)](https://www.python.org/)
+[![Python](https://img.shields.io/badge/Python-3.10+-3776AB?logo=python&logoColor=white)](https://www.python.org/)
 [![FastAPI](https://img.shields.io/badge/FastAPI-009688?logo=fastapi&logoColor=white)](https://fastapi.tiangolo.com/)
 [![Tor](https://img.shields.io/badge/Tor-supported-7D4698?logo=torbrowser&logoColor=white)](https://www.torproject.org/)
 [![License](https://img.shields.io/badge/license-TBD-lightgrey)](#license)
@@ -49,7 +49,7 @@ It follows web links, records the link chain, and flags pages that may contain h
 
 ```powershell
 # 1. Create and activate an isolated environment
-py -3.13 -m venv venv
+py -3.10 -m venv venv
 .\venv\Scripts\Activate.ps1
 
 # 2. Install dependencies

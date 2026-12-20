@@ -1,5 +1,5 @@
 """DarkWatch Lite: discover every linked site (with the chain that led to it) and flag suspicious pages."""
-import asyncio, csv, hashlib, io, re
+import asyncio, csv, hashlib, io, ipaddress, os, re, socket
 from collections import Counter, deque
 from contextlib import asynccontextmanager
 from datetime import datetime, timezone
@@ -13,7 +13,8 @@ from fastapi.responses import StreamingResponse
 from fastapi.templating import Jinja2Templates
 from sqlmodel import Field, Session, SQLModel, col, create_engine, func, select
 
-engine = create_engine("sqlite:///darkwatch.db", connect_args={"check_same_thread": False})
+DATABASE_URL = os.getenv("DATABASE_URL", "sqlite:///darkwatch.db")
+engine = create_engine(DATABASE_URL, connect_args={"check_same_thread": False} if DATABASE_URL.startswith("sqlite") else {})
 now = lambda: datetime.now(timezone.utc)
 
 # ------------------------------------------------------------------ models
@@ -94,6 +95,47 @@ SKIP = (".jpg", ".jpeg", ".png", ".gif", ".webp", ".svg", ".mp4", ".webm", ".mp3
 host_of = lambda u: urlparse(u).netloc
 
 
+def validate_public_url(url, allow_tor=False):
+    """Reject malformed and non-public destinations before any network request."""
+    try:
+        parsed = urlparse(url)
+        port = parsed.port
+    except ValueError as exc:
+        raise HTTPException(400, "Invalid URL.") from exc
+
+    if parsed.scheme not in ("http", "https"):
+        raise HTTPException(400, "Only HTTP and HTTPS URLs are allowed.")
+    if not parsed.hostname or parsed.username or parsed.password:
+        raise HTTPException(400, "Invalid URL.")
+    if port is not None and not 1 <= port <= 65535:
+        raise HTTPException(400, "Invalid URL port.")
+
+    host = parsed.hostname.lower().rstrip(".")
+    if host == "localhost" or host.endswith(".localhost"):
+        raise HTTPException(400, "Local and private network destinations are not allowed.")
+    if host.endswith(".onion"):
+        if allow_tor:
+            return url
+        raise HTTPException(400, "Tor is required for .onion destinations.")
+
+    try:
+        addresses = socket.getaddrinfo(host, port or (443 if parsed.scheme == "https" else 80),
+                                       type=socket.SOCK_STREAM)
+    except socket.gaierror as exc:
+        raise HTTPException(400, "The destination host could not be resolved.") from exc
+
+    for family, _, _, _, sockaddr in addresses:
+        address = sockaddr[0]
+        try:
+            ip = ipaddress.ip_address(address)
+        except ValueError:
+            continue
+        if (ip.is_private or ip.is_loopback or ip.is_link_local or ip.is_reserved
+                or ip.is_multicast or ip.is_unspecified):
+            raise HTTPException(400, "Local and private network destinations are not allowed.")
+    return url
+
+
 def parse(html, base):
     soup = BeautifulSoup(html, "html.parser")
     title = soup.title.string.strip() if soup.title and soup.title.string else ""
@@ -107,18 +149,28 @@ def parse(html, base):
     return title, " ".join(soup.get_text(" ").split())[:200_000], links
 
 
-async def fetch(c, url):
+async def fetch(c, url, allow_tor=False):
     """Text only: body is read only for text/html and capped at 1 MB. Media is never downloaded."""
-    async with c.stream("GET", url) as r:
-        html = ""
-        if "text/html" in r.headers.get("content-type", ""):
-            body = b""
-            async for chunk in r.aiter_bytes():
-                body += chunk
-                if len(body) > 1_000_000:
-                    break
-            html = body.decode(r.encoding or "utf-8", errors="ignore")
-        return r.status_code, str(r.url), html
+    for _ in range(6):
+        url = validate_public_url(url, allow_tor=allow_tor)
+        async with c.stream("GET", url, follow_redirects=False) as r:
+            if r.status_code in (301, 302, 303, 307, 308):
+                location = r.headers.get("location")
+                if location:
+                    url = urljoin(str(r.url), location)
+                    continue
+
+            html = ""
+            content_type = r.headers.get("content-type", "").lower()
+            if "text/html" in content_type:
+                body = b""
+                async for chunk in r.aiter_bytes():
+                    body += chunk
+                    if len(body) > 1_000_000:
+                        break
+                html = body.decode(r.encoding or "utf-8", errors="ignore")
+            return r.status_code, str(r.url), html
+    raise HTTPException(400, "Too many redirects.")
 
 
 def set_job(job_id, **kw):
@@ -165,7 +217,7 @@ async def crawl(job_id):
                 h = host_of(url)
                 title, code, flags, new_sites = "", None, [], []
                 try:
-                    code, final, html = await fetch(c, url)
+                    code, final, html = await fetch(c, url, allow_tor=tor)
                     if html:
                         title, text, links = parse(html, final)
                         sha = hashlib.sha256(text.encode()).hexdigest()
@@ -173,6 +225,10 @@ async def crawl(job_id):
                                  for cat, t, sn in flag_text(text)]
                         for link in links:
                             if link in seen:
+                                continue
+                            try:
+                                validate_public_url(link, allow_tor=tor)
+                            except HTTPException:
                                 continue
                             seen.add(link)
                             lh = host_of(link)
@@ -182,7 +238,7 @@ async def crawl(job_id):
                             if (not depth_lim or depth < depth_lim) and (not per_site or queued[lh] < per_site):
                                 queued[lh] += 1
                                 q.append((link, depth + 1))
-                except httpx.HTTPError:
+                except (httpx.HTTPError, HTTPException):
                     pass
 
                 n += 1
@@ -247,10 +303,14 @@ def live_ctx(s, job_id):
 
 
 def csv_resp(name, head, rows):
+    def safe(value):
+        text = "" if value is None else str(value)
+        return "'" + text if text.startswith(("=", "+", "-", "@")) else text
+
     buf = io.StringIO()
     w = csv.writer(buf)
-    w.writerow(head)
-    w.writerows(rows)
+    w.writerow([safe(value) for value in head])
+    w.writerows([[safe(value) for value in row] for row in rows])
     buf.seek(0)
     return StreamingResponse(buf, media_type="text/csv", headers={"Content-Disposition": f"attachment; filename={name}"})
 
@@ -276,8 +336,11 @@ def create_job(request: Request, bg: BackgroundTasks, seed_url: str = Form(...),
     url = seed_url.strip()
     if not url.startswith(("http://", "https://")):
         url = "http://" + url
+    url = urldefrag(url)[0]
+    tor_enabled = bool(use_tor) or ".onion" in url
+    validate_public_url(url, allow_tor=tor_enabled)
     with Session(engine) as s:
-        job = Job(seed_url=url, use_tor=bool(use_tor) or ".onion" in url, max_pages=max(0, max_pages),
+        job = Job(seed_url=url, use_tor=tor_enabled, max_pages=max(0, max_pages),
                   per_site=max(0, per_site), max_depth=max(0, max_depth), delay=max(1.0, delay))
         s.add(job)
         s.commit()

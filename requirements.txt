@@ -1,7 +1,7 @@
-fastapi
-uvicorn
-httpx[socks]
-beautifulsoup4
-sqlmodel
-jinja2
-python-multipart
+fastapi==0.168.3
+uvicorn[standard]==0.58.0
+httpx[socks]==0.29.0
+beautifulsoup4==4.15.0
+sqlmodel==0.0.51
+jinja2==3.1.6
+python-multipart==0.0.37
